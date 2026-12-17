@@ -1,4 +1,4 @@
-import { LIFTS, DEFAULTS, pickSide } from './lifts.js';
+import { LIFTS, DEFAULTS, pickSide, pickPerson } from './lifts.js';
 import { createPose, Smoother } from './pose.js';
 import { Voice } from './audio.js';
 
@@ -48,8 +48,13 @@ const voice = new Voice(); voice.mode = S.voiceMode;
 const smoother = new Smoother(0.5);
 let machine, pose, running = false, wakeLock = null;
 let lastFrameT = 0, fpsEMA = 0, inferEMA = 0, lostSince = null;
+// Who we're following: torso centre (normalized) of the lifter, and when we last saw them.
+let lock = null, lockSeenT = 0, picking = false, others = [];
+const LOCK_LOSE_MS = 2000; // after this long without the locked person, pick again from scratch
+const clearLock = () => { lock = null; smoother.prev = null; };
 
 function newMachine(clearLog = true) {
+  if (clearLog) clearLock();
   machine = new LIFTS[S.lift](S.tune);
   if (clearLog) $('#log').innerHTML = '';
   $('#tip').textContent = TIPS[S.lift];
@@ -111,6 +116,11 @@ document.addEventListener('visibilitychange', async () => {
 function draw(lm, sideInfo) {
   canvas.width = video.videoWidth; canvas.height = video.videoHeight;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Other people (spotters, passers-by) as faint dots, so you can see they're being ignored.
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  for (const o of others) for (const i of [11, 12, 23, 24]) {
+    ctx.beginPath(); ctx.arc(o[i].x * canvas.width, o[i].y * canvas.height, 6, 0, 7); ctx.fill();
+  }
   if (!lm || !sideInfo) return;
   const p = sideInfo.pts;
   const chain = S.lift === 'bench' ? ['shoulder', 'elbow', 'wrist'] : ['shoulder', 'hip', 'knee', 'ankle'];
@@ -135,9 +145,13 @@ function onFrame(now, meta) {
   const t = source === 'file' ? (meta?.mediaTime ?? video.currentTime) * 1000 : (meta?.captureTime || now);
   if (pose && video.readyState >= 2) {
     const t0 = performance.now();
-    const raw = pose.detect(video, now);
+    const all = pose.detect(video, now);
     inferEMA = inferEMA * 0.9 + (performance.now() - t0) * 0.1;
-    const lm = smoother.push(raw);
+    if (lock && t - lockSeenT > LOCK_LOSE_MS) clearLock();
+    const pick = pickPerson(all, S.lift, lock, lockSeenT === Infinity ? 0.3 : 0.2);
+    if (pick.index >= 0) { lock = { x: pick.box.cx, y: pick.box.cy }; lockSeenT = t; }
+    others = all.filter((_, i) => i !== pick.index);
+    const lm = smoother.push(pick.index >= 0 ? all[pick.index] : null);
     const side = lm ? pickSide(lm, video.videoWidth, video.videoHeight, S.lift) : null;
     draw(lm, side);
 
@@ -224,6 +238,29 @@ video.addEventListener('loadedmetadata', () => {
   $('.stage').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
 });
 $('#reset').onclick = () => newMachine();
+
+// ---------- pick the lifter by tapping ----------
+// Arms a one-shot tap on the video, so it doesn't fight the video player's own controls.
+$('#pickLifter').onclick = () => {
+  picking = !picking;
+  $('.stage').classList.toggle('picking', picking);
+  $('#pickLifter').classList.toggle('on', picking);
+  if (picking) status('Tap the lifter on the video.');
+};
+canvas.addEventListener('pointerdown', (e) => {
+  if (!picking) return;
+  const r = canvas.getBoundingClientRect();
+  // Map the tap into video coordinates (object-fit: contain may letterbox; the front camera is mirrored).
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const sc = Math.min(r.width / vw, r.height / vh);
+  let x = (e.clientX - r.left - (r.width - vw * sc) / 2) / (vw * sc);
+  const y = (e.clientY - r.top - (r.height - vh * sc) / 2) / (vh * sc);
+  if ($('.stage').classList.contains('mirror')) x = 1 - x;
+  lock = { x, y }; lockSeenT = Infinity; // honoured until we see them, then normal follow rules apply
+  smoother.prev = null; machine.reset();
+  picking = false; $('.stage').classList.remove('picking'); $('#pickLifter').classList.remove('on');
+  status(machine.label()); log('Following the person you tapped.');
+});
 $('#testVoice').onclick = async () => {
   await voice.unlock();
   const cmds = S.lift === 'bench' ? ['Start', 'Press', 'Rack'] : S.lift === 'squat' ? ['Start', 'Rack'] : ['Down'];

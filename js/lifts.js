@@ -15,8 +15,9 @@ export const DEFAULTS = {
   lockKneeDeg: 160,
   lockHipDeg: 160,
   lockElbowDeg: 150,
-  rearmMs: 4000,
-  randomize: false,       // vary delays ±30% so you can't anticipate the call          // after an attempt finishes, re-arm for the next set after this long
+  dlSetMs: 500,           // deadlift: how long you must hold your start position (hinged, hands at the bar) before a pull counts
+  rearmMs: 4000,          // after an attempt finishes, re-arm for the next set after this long
+  randomize: false,       // vary delays ±30% so you can't anticipate the call
 };
 
 export const deg = (a, b, c) => {
@@ -209,7 +210,8 @@ export class Bench extends Base {
 export class Deadlift extends Base {
   label() {
     return {
-      setup: 'Set up on the bar.', pulling: 'Pulling…', done: 'Down. Re-arming soon.',
+      setup: 'Set up on the bar.', set: 'Set. Pull when ready.',
+      pulling: 'Pulling…', done: 'Down. Re-arming soon.',
     }[this.state];
   }
   step({ t, pts: p }, out) {
@@ -218,16 +220,34 @@ export class Deadlift extends Base {
     this.still.push(t, [p.shoulder, p.hip]);
     const knee = deg(p.hip, p.knee, p.ankle), hip = deg(p.shoulder, p.hip, p.knee);
     const st = this.stillFor(t, this.s.stillThresh);
+    // Start position: hips hinged AND hands down at the bar (wrists level with or below the knees).
+    // Bending over to fix a belt, chalk up or grab something keeps the hands high or doesn't hold still.
+    const hinged = hip < 120 && p.wrist.y > p.knee.y - 0.15 * this.scale;
 
     switch (this.state) {
       case 'setup':
-        if (hip < 120) { this.flags.setY = Math.max(this.flags.setY ?? -Infinity, p.shoulder.y); }
-        if (this.flags.setY != null && this.flags.setY - p.shoulder.y > 0.25 * this.scale) this.enter('pulling', t, out);
+        // A pull only counts after you hold the start position for dlSetMs.
+        if (hinged && st.dur >= this.s.dlSetMs) {
+          this.setY = p.shoulder.y;
+          this.enter('set', t, out);
+        }
+        break;
+      case 'set':
+        if (hinged) this.setY = Math.max(this.setY, p.shoulder.y);
+        if (this.setY - p.shoulder.y > 0.25 * this.scale) {
+          this.pullT = t;
+          this.enter('pulling', t, out);
+        }
         break;
       case 'pulling': {
         const locked = knee >= this.s.lockKneeDeg && hip >= this.s.lockHipDeg + 5;
         if (locked && st.dur >= this.s.confirmMs) this.schedule('Down', st.since, 'downDelayMs', 'done');
         else if (this.pending) this.cancel();
+        // Bar went back to the floor before lockout: a missed pull, not a completed one.
+        if (!this.pending && hinged && p.shoulder.y > this.setY - 0.1 * this.scale && t - this.pullT > 500) {
+          out.push({ type: 'note', text: 'Bar went back down before lockout.' });
+          this.enter('setup', t, out);
+        }
         break;
       }
     }
@@ -247,4 +267,46 @@ export function pickSide(lm, w, h, lift, minVis = 0.5) {
   const pts = {};
   for (const k in IDX) { const l = lm[IDX[k][side]]; pts[k] = { x: l.x * w, y: l.y * h }; }
   return { pts, ok: vis(side) >= minVis, side: side ? 'right' : 'left' };
+}
+
+// ---------- choosing which person is the lifter ----------
+// Landmarks are normalized (0..1). Returns a summary used for picking and following one person.
+export function personBox(lm, minVis = 0.5) {
+  let x0 = 1, y0 = 1, x1 = 0, y1 = 0, n = 0;
+  for (const p of lm) {
+    if ((p.visibility ?? 1) < minVis) continue;
+    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); n++;
+  }
+  if (n < 4) return null;
+  const mid = (a, b) => ({ x: (lm[a].x + lm[b].x) / 2, y: (lm[a].y + lm[b].y) / 2 });
+  const sh = mid(11, 12), hp = mid(23, 24);
+  const dx = Math.abs(sh.x - hp.x), dy = Math.abs(sh.y - hp.y);
+  return {
+    cx: (sh.x + hp.x) / 2, cy: (sh.y + hp.y) / 2,   // torso centre: steadier than the box when arms move
+    area: (x1 - x0) * (y1 - y0),
+    lying: dx + dy ? dx / (dx + dy) : 0,            // 1 = torso horizontal, 0 = upright
+  };
+}
+
+// Pick the lifter among several detected people.
+// `lock` = {x, y} torso centre we are following (from the last frame or a tap), or null.
+// With a lock: the nearest person within `radius`, else -1 (keep waiting rather than jump to someone else).
+// Without: the biggest, most central person; on bench, strongly prefer someone lying down over a standing spotter.
+export function pickPerson(poses, lift, lock = null, radius = 0.2) {
+  const boxes = poses.map((lm) => personBox(lm));
+  let best = -1, bestScore = -Infinity;
+  boxes.forEach((b, i) => {
+    if (!b) return;
+    let score;
+    if (lock) {
+      const d = Math.hypot(b.cx - lock.x, b.cy - lock.y);
+      if (d > radius) return;
+      score = -d;
+    } else {
+      score = b.area * (1.2 - Math.abs(b.cx - 0.5));
+      if (lift === 'bench') score *= 0.2 + 2 * b.lying;
+    }
+    if (score > bestScore) { bestScore = score; best = i; }
+  });
+  return { index: best, box: best >= 0 ? boxes[best] : null };
 }

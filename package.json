@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
     "serve": "npx --yes http-server -c-1 .",
     "vendor": "npm i --no-save @mediapipe/tasks-vision@1.4.0 && mkdir -p vendor/tasks-vision && cp -r node_modules/@mediapipe/tasks-vision/vision_bundle.mjs node_modules/@mediapipe/tasks-vision/wasm vendor/tasks-vision/"
   }

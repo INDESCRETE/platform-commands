@@ -1,6 +1,6 @@
 // Offline support: app shell is pre-cached; the MediaPipe library, WASM and model are
 // cached the first time they load, so the app works in a gym with no signal afterwards.
-const V = 'plc-v2';
+const V = 'plc-v3';
 const SHELL = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/lifts.js', 'js/pose.js', 'js/audio.js',
   'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
