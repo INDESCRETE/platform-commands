@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Platform Commands</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="seg" id="lift" role="tablist">
+      <button data-lift="squat" class="on">Squat</button>
+      <button data-lift="bench">Bench</button>
+      <button data-lift="deadlift">Deadlift</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="overlay"></canvas>
+      <div id="flash" class="flash"></div>
+      <div class="hud">
+        <div id="status">Tap “Go” to start the camera.</div>
+        <div id="meta" class="meta"></div>
+      </div>
+      <div id="tip" class="tip"></div>
+    </div>
+
+    <div class="row">
+      <button id="go" class="primary">Go</button>
+      <button id="reset">Reset</button>
+      <button id="testVoice">Test voice</button>
+    </div>
+
+    <ol id="log" class="log"></ol>
+
+    <details id="settings">
+      <summary>Settings</summary>
+
+      <fieldset>
+        <legend>Command timing</legend>
+        <p class="hint">Delays are counted from the moment you actually stop moving, not from when the phone notices, so camera and processing lag don't add to them.</p>
+        <label>Start delay <output data-for="startDelayMs"></output><input type="range" data-key="startDelayMs" min="0" max="2500" step="50"></label>
+        <label>Press delay (bench) <output data-for="pressDelayMs"></output><input type="range" data-key="pressDelayMs" min="0" max="2000" step="50"></label>
+        <label>Rack delay <output data-for="rackDelayMs"></output><input type="range" data-key="rackDelayMs" min="0" max="2500" step="50"></label>
+        <label>Down delay (deadlift) <output data-for="downDelayMs"></output><input type="range" data-key="downDelayMs" min="0" max="2500" step="50"></label>
+        <label><input type="checkbox" id="randomize"> Randomize delays ±30% (so you can't anticipate)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Detection</legend>
+        <label>Stillness tolerance <output data-for="stillThresh"></output><input type="range" data-key="stillThresh" min="0.01" max="0.08" step="0.005"></label>
+        <label>Time still before a command can be scheduled <output data-for="confirmMs"></output><input type="range" data-key="confirmMs" min="100" max="1000" step="50"></label>
+        <label>Bench pause tolerance <output data-for="pauseThresh"></output><input type="range" data-key="pauseThresh" min="0.01" max="0.08" step="0.005"></label>
+        <label>Bench pause confirm <output data-for="pauseConfirmMs"></output><input type="range" data-key="pauseConfirmMs" min="50" max="600" step="25"></label>
+        <label>Knee lockout angle <output data-for="lockKneeDeg"></output><input type="range" data-key="lockKneeDeg" min="140" max="178" step="1"></label>
+        <label>Hip lockout angle <output data-for="lockHipDeg"></output><input type="range" data-key="lockHipDeg" min="140" max="178" step="1"></label>
+        <label>Elbow lockout angle (bench) <output data-for="lockElbowDeg"></output><input type="range" data-key="lockElbowDeg" min="130" max="178" step="1"></label>
+        <label>Model
+          <select id="model"><option value="lite">Lite (fast, most phones)</option><option value="full">Full (more accurate, slower)</option></select>
+        </label>
+        <label>Camera
+          <select id="facing"><option value="environment">Back</option><option value="user">Front</option></select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Audio</legend>
+        <label>Voice
+          <select id="voiceMode">
+            <option value="speech">Built-in speech (easiest, most lag)</option>
+            <option value="recorded">My recorded clips (lowest lag)</option>
+            <option value="tones">Beeps (low lag)</option>
+          </select>
+        </label>
+        <label>Headphone lag compensation <output data-for="audioLatencyMs"></output><input type="range" data-key="audioLatencyMs" min="0" max="400" step="10"></label>
+        <p class="hint">Wired ≈ 0–30 ms. Bluetooth/AirPods ≈ 120–250 ms. Commands fire this much early. <span id="measured"></span></p>
+        <div class="rec">
+          <span>Record clips:</span>
+          <button data-rec="Start">Start</button><button data-rec="Press">Press</button>
+          <button data-rec="Rack">Rack</button><button data-rec="Down">Down</button>
+        </div>
+      </fieldset>
+
+      <button id="restore">Restore defaults</button>
+    </details>
+
+    <p class="disclaimer">Practice tool only, not a referee. Pose estimates can be wrong. Always use safeties or spotters, and never rely on this app to keep you safe under a bar.</p>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

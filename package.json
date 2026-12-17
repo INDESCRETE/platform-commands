@@ -1,0 +1,12 @@
+{
+  "name": "platform-commands",
+  "version": "0.1.0",
+  "description": "Practice powerlifting meet commands (Start, Press, Rack, Down) with on-device pose detection.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/",
+    "serve": "npx --yes http-server -c-1 .",
+    "vendor": "npm i --no-save @mediapipe/tasks-vision@1.4.0 && mkdir -p vendor/tasks-vision && cp -r node_modules/@mediapipe/tasks-vision/vision_bundle.mjs node_modules/@mediapipe/tasks-vision/wasm vendor/tasks-vision/"
+  }
+}
