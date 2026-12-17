@@ -39,6 +39,14 @@
       <button id="testVoice">Test voice</button>
     </div>
 
+    <div class="row file">
+      <label class="filebtn">Test with a video<input type="file" id="file" accept="video/*" hidden></label>
+      <select id="rate" title="Playback speed">
+        <option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option>
+      </select>
+    </div>
+    <p class="hint">Pick old lifting footage. Commands play out loud and the log shows the video time of each call. Seeking restarts the analysis. Use 0.5× if the fps above drops below ~15; timing stays correct because it follows the video's own clock.</p>
+
     <ol id="log" class="log"></ol>
 
     <details id="settings">

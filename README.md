@@ -26,6 +26,10 @@ npm run vendor         # optional: self-host the MediaPipe library instead of us
 
 To use it on your phone, host the folder on any static HTTPS host (GitHub Pages works, free). Open it in Safari or Chrome, then **Add to Home Screen** so it runs full-screen.
 
+## Test with recorded footage
+
+Tap **Test with a video** and pick an old lifting clip. The app runs the same detection on it, plays the commands out loud, and logs the video time of each call (for example `@ 0:04.32  Start`) so you can compare against the real calls in the footage. Seeking restarts the analysis. If the fps readout drops below about 15, use 0.5× playback; timing stays right because it follows the video's own clock, not the wall clock. Squat and deadlift clips work best filmed from the side, bench from about 45°.
+
 ## Setup at the gym
 
 1. Pick the lift at the top.

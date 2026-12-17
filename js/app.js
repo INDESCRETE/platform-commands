@@ -124,8 +124,15 @@ function draw(lm, sideInfo) {
   for (const k of chain) { ctx.beginPath(); ctx.arc(p[k].x, p[k].y, ctx.lineWidth, 0, 7); ctx.fill(); }
 }
 
-function onFrame(now) {
+let source = 'camera', loopOn = false;
+const clock = (sec) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(2).padStart(5, '0')}`;
+
+// `t` drives the state machine: camera capture time, or position in the video file.
+// Using the file's own clock keeps delays correct even when playback is slowed down.
+function onFrame(now, meta) {
+  loopOn = false;
   if (!running) return;
+  const t = source === 'file' ? (meta?.mediaTime ?? video.currentTime) * 1000 : (meta?.captureTime || now);
   if (pose && video.readyState >= 2) {
     const t0 = performance.now();
     const raw = pose.detect(video, now);
@@ -134,51 +141,88 @@ function onFrame(now) {
     const side = lm ? pickSide(lm, video.videoWidth, video.videoHeight, S.lift) : null;
     draw(lm, side);
 
-    // Use the frame's time, so delays are measured from what the camera saw.
-    const evs = machine.update({ t: now, pts: side?.pts, ok: !!side?.ok });
+    const evs = machine.update({ t, pts: side?.pts, ok: !!side?.ok });
+    const at = source === 'file' ? `@ ${clock(t / 1000)}  ` : '';
     for (const e of evs) {
-      if (e.type === 'say') { voice.say(e.cmd); flash(e.cmd); log(e.cmd, 'cmd'); }
+      if (e.type === 'say') { voice.say(e.cmd); flash(e.cmd); log(`${at}${e.cmd}`, 'cmd'); }
       if (e.type === 'status') status(e.text);
-      if (e.type === 'note') log(e.text);
+      if (e.type === 'note') log(`${at}${e.text}`);
     }
     if (side?.ok) { if (lostSince != null) status(machine.label()); lostSince = null; }
-    else if (lostSince == null) lostSince = now;
-    else if (now - lostSince > 700) status("Can't see you clearly. Check framing and light.");
+    else if (lostSince == null) lostSince = t;
+    else if (t - lostSince > 700) status("Can't see the lifter clearly. Check framing and light.");
 
-    if (lastFrameT) fpsEMA = fpsEMA * 0.9 + (1000 / (now - lastFrameT)) * 0.1;
+    if (lastFrameT && now > lastFrameT) fpsEMA = fpsEMA * 0.9 + (1000 / (now - lastFrameT)) * 0.1;
     lastFrameT = now;
     $('#meta').textContent = `${fpsEMA.toFixed(0)} fps · inference ${inferEMA.toFixed(0)} ms · ${pose.delegate} · ${side?.side ?? '–'} side · state: ${machine.state}`;
   }
   schedule();
 }
-// requestVideoFrameCallback gives the real capture time and skips duplicate frames.
+// requestVideoFrameCallback gives the real frame time and skips duplicate frames.
 function schedule() {
-  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback((now, meta) => onFrame(meta.captureTime || now));
-  else requestAnimationFrame(onFrame);
+  if (loopOn) return;
+  loopOn = true;
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame);
+  else requestAnimationFrame((now) => onFrame(now));
 }
 
 // ---------- buttons ----------
+async function prepare() {
+  await voice.unlock();                       // must happen inside a tap (iOS)
+  document.querySelectorAll('[data-rec]').forEach((b) => b.classList.toggle('has', voice.hasClip(b.dataset.rec)));
+  if (!pose) { status('Loading pose model (first time needs internet)…'); pose = await createPose(S.model); }
+  const ms = voice.outputLatencyMs; $('#measured').textContent = ms ? `This device reports ~${ms} ms output latency.` : '';
+}
+function stop() {
+  running = false; wakeLock?.release(); wakeLock = null;
+  video.srcObject?.getTracks().forEach((t) => t.stop());
+  video.srcObject = null;
+  $('#go').textContent = 'Go';
+}
+function restartAnalysis() { smoother.prev = null; lastFrameT = 0; newMachine(false); log('— analysis restarted —'); }
+
 $('#go').onclick = async () => {
-  if (running) {
-    running = false; wakeLock?.release(); wakeLock = null;
-    video.srcObject?.getTracks().forEach((t) => t.stop());
-    $('#go').textContent = 'Go'; status('Stopped.');
-    return;
-  }
+  if (running && source === 'camera') { stop(); status('Stopped.'); return; }
   try {
     $('#go').disabled = true;
-    await voice.unlock();                       // must happen inside this tap (iOS)
-    document.querySelectorAll('[data-rec]').forEach((b) => b.classList.toggle('has', voice.hasClip(b.dataset.rec)));
+    if (running) stop();
+    await prepare();
+    source = 'camera'; video.removeAttribute('src'); video.controls = false;
     status('Starting camera…'); await startCamera();
     await keepAwake();
-    if (!pose) { status('Loading pose model (first time needs internet)…'); pose = await createPose(S.model); }
     running = true; newMachine(); $('#go').textContent = 'Stop';
-    const ms = voice.outputLatencyMs; $('#measured').textContent = ms ? `This device reports ~${ms} ms output latency.` : '';
     schedule();
   } catch (err) {
     status(`Couldn't start: ${err.message}`); console.error(err);
   } finally { $('#go').disabled = false; }
 };
+
+// ---------- recorded footage ----------
+$('#file').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    if (running) stop();
+    await prepare();
+    source = 'file';
+    if (video.src) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(f);
+    video.controls = true; video.muted = true; video.loop = false;
+    video.playbackRate = Number($('#rate').value);
+    $('.stage').classList.remove('mirror');
+    await new Promise((r) => (video.onloadedmetadata = r));
+    running = true; newMachine();
+    log(`Loaded ${f.name}`);
+    await video.play();
+    schedule();
+  } catch (err) { status(`Couldn't load video: ${err.message}`); console.error(err); }
+  e.target.value = '';
+};
+$('#rate').onchange = (e) => { video.playbackRate = Number(e.target.value); };
+video.addEventListener('seeked', () => { if (source === 'file' && running) restartAnalysis(); });
+video.addEventListener('play', () => { if (source === 'file' && running) schedule(); });
+video.addEventListener('loadedmetadata', () => {
+  $('.stage').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+});
 $('#reset').onclick = () => newMachine();
 $('#testVoice').onclick = async () => {
   await voice.unlock();
