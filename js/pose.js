@@ -15,20 +15,21 @@ async function base() {
   return CDN;
 }
 
-export async function createPose(model = 'lite') {
+export async function createPose(model = 'lite', numPoses = 3, only) {
   const root = await base();
   const { FilesetResolver, PoseLandmarker } = await import(`${root}/vision_bundle.mjs`);
   const fileset = await FilesetResolver.forVisionTasks(`${root}/wasm`);
   const make = (delegate) => PoseLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODELS[model], delegate },
-    runningMode: 'VIDEO', numPoses: 3, // several people so we can follow the lifter, not a spotter
+    runningMode: 'VIDEO', numPoses, // several people so we can follow the lifter, not a spotter
     minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
   });
   let lm, delegate = 'GPU';
-  try { lm = await make('GPU'); } catch { delegate = 'CPU'; lm = await make('CPU'); }
+  if (only === 'CPU') { delegate = 'CPU'; lm = await make('CPU'); }
+  else try { lm = await make('GPU'); } catch { delegate = 'CPU'; lm = await make('CPU'); }
   let last = -1;
   return {
-    delegate,
+    delegate, numPoses,
     // Returns every detected person's landmarks (possibly empty).
     detect(video, t) {
       const ts = Math.max(Math.round(t), last + 1); last = ts; // timestamps must increase

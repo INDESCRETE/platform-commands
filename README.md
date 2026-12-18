@@ -36,7 +36,7 @@ Tap **Test with a video** and pick an old lifting clip. The app runs the same de
 2. Place the phone:
    - **Squat / deadlift:** side view, about hip height, 3–4 m away, whole body including feet in frame.
    - **Bench:** about 45° from your feet side, at bench height, so shoulder, elbow and wrist are visible.
-3. Connect headphones, tap **Go** (this unlocks audio and the camera), then **Test voice**.
+3. Connect headphones, tap **Start camera** (this unlocks audio and the camera), then **Test voice**.
 4. Lift. The green line on screen means it can see you; red means it can't.
 
 The app re-arms itself a few seconds after each attempt.
@@ -63,7 +63,7 @@ If you move before a pending command fires, it's cancelled.
 
 ## iOS notes
 
-- Audio has to be unlocked by a tap, which is why there's a **Go** button.
+- Audio has to be unlocked by a tap, which is why there are **Start camera** and **Test with a video** buttons.
 - The app asks iOS to treat audio as "playback", so the silent switch doesn't mute it (Safari 17+).
 - It requests a **Screen Wake Lock** and asks again when you come back to the app. Home Screen apps need iOS 18.4 or later for this. If the screen still sleeps, set Settings → Display & Brightness → Auto-Lock → Never while training.
 - Camera only works while the app is on screen.
