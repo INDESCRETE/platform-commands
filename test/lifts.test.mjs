@@ -1,8 +1,8 @@
-// Run: node --test test/
+// Run: npm test
 // Feeds synthetic skeletons at 30 fps through each state machine and checks command timing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Squat, Bench, Deadlift, DEFAULTS } from '../js/lifts.js';
+import { Squat, Bench, Deadlift, DEFAULTS, pickPerson } from '../js/lifts.js';
 
 const FPS = 30, DT = 1000 / FPS;
 const jitter = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2; // ±1 px
@@ -110,8 +110,10 @@ const dlPose = (d) => ({
   knee: { x: 60 * d, y: 700 + 20 * d },
   hip: { x: -150 * d, y: 500 + 160 * d },
   shoulder: { x: -150 * d + 200 * d, y: 300 + 160 * d + 120 * d },
-  elbow: { x: 0, y: 450 }, wrist: { x: 0, y: 600 },
+  elbow: { x: 50 * d, y: 450 + 150 * d }, wrist: { x: 0, y: 600 + 180 * d }, // hands on the bar
 });
+// Bent over but hands up at the waist (fixing a belt, chalking up, picking something up).
+const bendPose = (d) => ({ ...dlPose(d), elbow: { x: 0, y: 550 }, wrist: { x: -100 * d, y: 600 } });
 
 test('deadlift: Down after lockout, not while setting up', () => {
   const m = new Deadlift();
@@ -131,4 +133,70 @@ test('losing the lifter cancels a pending command', () => {
   assert.ok(m.pending);
   m.update({ t: 99999, ok: false });
   assert.equal(m.pending, null);
+});
+
+test('deadlift: bending over and standing up (belt, chalk) is not a pull', () => {
+  const m = new Deadlift();
+  const { said } = run(m, [
+    [400, (u) => bendPose(u)],
+    [800, hold(bendPose(1))],
+    [600, (u) => bendPose(1 - u)],
+    [2000, hold(bendPose(0))],
+  ]);
+  assert.deepEqual(said, []);
+  assert.equal(m.state, 'setup');
+});
+
+test('deadlift: hinging down and straight back up without settling is not a pull', () => {
+  const m = new Deadlift();
+  const { said } = run(m, [
+    [500, (u) => dlPose(u)],
+    [200, hold(dlPose(1))],                      // shorter than dlSetMs
+    [500, (u) => dlPose(1 - u)],
+    [2000, hold(dlPose(0))],
+  ]);
+  assert.deepEqual(said, []);
+});
+
+test('deadlift: missed pull returns to setup, then a good pull gets Down', () => {
+  const m = new Deadlift();
+  const { said, notes } = run(m, [
+    [1000, hold(dlPose(1))],
+    [600, (u) => dlPose(1 - 0.5 * u)],           // halfway up
+    [600, (u) => dlPose(0.5 + 0.5 * u)],         // back to the floor
+    [1000, hold(dlPose(1))],
+    [1200, (u) => dlPose(1 - u)],
+    [1500, hold(dlPose(0))],
+  ]);
+  assert.match(notes[0], /before lockout/);
+  assert.deepEqual(said.map((s) => s.cmd), ['Down']);
+});
+
+// ---------- person picking ----------
+// Build a 33-landmark pose from a torso (shoulder/hip centres) plus a bounding box.
+function person({ sh, hp, box }) {
+  const lm = Array.from({ length: 33 }, () => ({ x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, visibility: 0.9 }));
+  lm[0] = { x: box[0], y: box[1], visibility: 0.9 }; lm[1] = { x: box[2], y: box[3], visibility: 0.9 };
+  lm[11] = lm[12] = { ...sh, visibility: 0.9 }; lm[23] = lm[24] = { ...hp, visibility: 0.9 };
+  return lm;
+}
+// From Rob's bench clip: spotter standing tall behind, lifter lying lower in frame.
+const spotter = person({ sh: { x: 0.45, y: 0.28 }, hp: { x: 0.45, y: 0.52 }, box: [0.3, 0.15, 0.7, 0.95] });
+const benchLifter = person({ sh: { x: 0.45, y: 0.62 }, hp: { x: 0.75, y: 0.7 }, box: [0.2, 0.45, 0.95, 0.85] });
+
+test('pickPerson: bench prefers the lifter lying down over a standing spotter', () => {
+  assert.equal(pickPerson([spotter, benchLifter], 'bench').index, 1);
+  assert.equal(pickPerson([benchLifter, spotter], 'bench').index, 0);
+});
+
+test('pickPerson: squat/deadlift prefer the biggest, most central person', () => {
+  const lifter = person({ sh: { x: 0.5, y: 0.3 }, hp: { x: 0.5, y: 0.55 }, box: [0.3, 0.1, 0.7, 0.95] });
+  const passer = person({ sh: { x: 0.92, y: 0.4 }, hp: { x: 0.92, y: 0.55 }, box: [0.85, 0.3, 1, 0.8] });
+  assert.equal(pickPerson([passer, lifter], 'deadlift').index, 1);
+});
+
+test('pickPerson: a lock follows that person and refuses to jump to someone else', () => {
+  const lock = { x: 0.45, y: 0.4 };                     // following the spotter (e.g. after a tap)
+  assert.equal(pickPerson([benchLifter, spotter], 'bench', lock).index, 1);
+  assert.equal(pickPerson([benchLifter], 'bench', lock).index, -1);
 });

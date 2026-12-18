@@ -21,7 +21,7 @@ export async function createPose(model = 'lite') {
   const fileset = await FilesetResolver.forVisionTasks(`${root}/wasm`);
   const make = (delegate) => PoseLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODELS[model], delegate },
-    runningMode: 'VIDEO', numPoses: 1,
+    runningMode: 'VIDEO', numPoses: 3, // several people so we can follow the lifter, not a spotter
     minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
   });
   let lm, delegate = 'GPU';
@@ -29,9 +29,10 @@ export async function createPose(model = 'lite') {
   let last = -1;
   return {
     delegate,
+    // Returns every detected person's landmarks (possibly empty).
     detect(video, t) {
       const ts = Math.max(Math.round(t), last + 1); last = ts; // timestamps must increase
-      return lm.detectForVideo(video, ts).landmarks?.[0] ?? null;
+      return lm.detectForVideo(video, ts).landmarks ?? [];
     },
     close: () => lm.close(),
   };

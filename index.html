@@ -36,6 +36,7 @@
     <div class="row">
       <button id="go" class="primary">Go</button>
       <button id="reset">Reset</button>
+      <button id="pickLifter" title="Tap this, then tap the lifter, if it's following a spotter or someone else">Pick lifter</button>
       <button id="testVoice">Test voice</button>
     </div>
 
@@ -45,7 +46,7 @@
         <option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option>
       </select>
     </div>
-    <p class="hint">Pick old lifting footage. Commands play out loud and the log shows the video time of each call. Seeking restarts the analysis. Use 0.5× if the fps above drops below ~15; timing stays correct because it follows the video's own clock.</p>
+    <p class="hint">Pick old lifting footage. Commands play out loud and the log shows the video time of each call. Seeking restarts the analysis. If the skeleton is on a spotter or someone walking by, tap “Pick lifter” and then tap the lifter. Use 0.5× if the fps above drops below ~15; timing stays correct because it follows the video's own clock.</p>
 
     <ol id="log" class="log"></ol>
 
@@ -66,6 +67,7 @@
         <legend>Detection</legend>
         <label>Stillness tolerance <output data-for="stillThresh"></output><input type="range" data-key="stillThresh" min="0.01" max="0.08" step="0.005"></label>
         <label>Time still before a command can be scheduled <output data-for="confirmMs"></output><input type="range" data-key="confirmMs" min="100" max="1000" step="50"></label>
+        <label>Deadlift setup hold (start position held before a pull counts) <output data-for="dlSetMs"></output><input type="range" data-key="dlSetMs" min="0" max="1500" step="50"></label>
         <label>Bench pause tolerance <output data-for="pauseThresh"></output><input type="range" data-key="pauseThresh" min="0.01" max="0.08" step="0.005"></label>
         <label>Bench pause confirm <output data-for="pauseConfirmMs"></output><input type="range" data-key="pauseConfirmMs" min="50" max="600" step="25"></label>
         <label>Knee lockout angle <output data-for="lockKneeDeg"></output><input type="range" data-key="lockKneeDeg" min="140" max="178" step="1"></label>

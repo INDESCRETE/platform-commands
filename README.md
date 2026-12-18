@@ -49,7 +49,8 @@ Each lift is a small state machine (`js/lifts.js`) fed with smoothed joint posit
 - **Lockout:** knee and hip angles (squat/deadlift) or elbow angle (bench) above a threshold.
 - **Squat walkout:** "Start" needs you to have moved first, so standing still in the rack won't trigger it.
 - **Bench pause:** "Press" needs the bar well below lockout *and* the wrists still for a short window. If the bar goes up before "Press", the log says so.
-- **Deadlift:** "Down" only comes after the app saw you bent over the bar and then rise.
+- **Deadlift:** "Down" only comes after the app saw you hold your start position (hips hinged, hands down at the bar) for the "Deadlift setup hold" time, and then rise to lockout. Bending over to fix a belt or chalk up doesn't count as a pull. If the bar goes back to the floor before lockout, it re-arms for the next pull.
+- **Who is the lifter:** the app looks for up to 3 people and follows one. It starts with the biggest, most central person (on bench, someone lying down beats a standing spotter), then sticks with them. If it's following the wrong person, tap **Pick lifter** and then tap the lifter. Other people show as faint dots.
 
 If you move before a pending command fires, it's cancelled.
 
