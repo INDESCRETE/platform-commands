@@ -2,6 +2,7 @@ import { LIFTS, DEFAULTS, pickSide, pickPerson } from './lifts.js';
 import { createPose, Smoother } from './pose.js';
 import { Voice } from './audio.js';
 
+const VERSION = '0.3.0';
 const $ = (s) => document.querySelector(s);
 const video = $('#video'), canvas = $('#overlay'), ctx = canvas.getContext('2d');
 
@@ -144,6 +145,35 @@ function onFrame(now, meta) {
   if (!running) return;
   const t = source === 'file' ? (meta?.mediaTime ?? video.currentTime) * 1000 : (meta?.captureTime || now);
   if (pose && video.readyState >= 2) {
+    try { analyse(now, t); } catch (err) { return poseFailed(err); }
+  }
+  schedule();
+}
+
+// If the pose library throws (some phones' GPUs can't run multi-person detection),
+// fall back to 1 person, then to the CPU, instead of freezing on a black screen.
+let recovering = false;
+async function poseFailed(err) {
+  console.error(err);
+  if (recovering) return;
+  recovering = true;
+  const n = pose?.numPoses ?? 1;
+  log(`Pose detection error: ${err.message}. Retrying with ${n > 1 ? 'single-person' : 'CPU'} mode.`);
+  try {
+    pose?.close();
+    pose = null;
+    status('Reloading pose model…');
+    pose = await createPose(S.model, 1, n > 1 ? undefined : 'CPU');
+    status(machine.label());
+    recovering = false;
+    schedule();
+  } catch (e2) {
+    status(`Pose detection failed: ${e2.message}`); log(`Pose detection failed: ${e2.message}`);
+  }
+}
+
+function analyse(now, t) {
+  {
     const t0 = performance.now();
     const all = pose.detect(video, now);
     inferEMA = inferEMA * 0.9 + (performance.now() - t0) * 0.1;
@@ -170,7 +200,6 @@ function onFrame(now, meta) {
     lastFrameT = now;
     $('#meta').textContent = `${fpsEMA.toFixed(0)} fps · inference ${inferEMA.toFixed(0)} ms · ${pose.delegate} · ${side?.side ?? '–'} side · state: ${machine.state}`;
   }
-  schedule();
 }
 // requestVideoFrameCallback gives the real frame time and skips duplicate frames.
 function schedule() {
@@ -184,16 +213,27 @@ function schedule() {
 async function prepare() {
   await voice.unlock();                       // must happen inside a tap (iOS)
   document.querySelectorAll('[data-rec]').forEach((b) => b.classList.toggle('has', voice.hasClip(b.dataset.rec)));
-  if (!pose) { status('Loading pose model (first time needs internet)…'); pose = await createPose(S.model); }
+  if (!pose) {
+    status('Loading pose model (first time needs internet)…');
+    const timeout = new Promise((_, no) => setTimeout(() => no(new Error('pose model took over 45 s to load. Check your connection and try again.')), 45000));
+    pose = await Promise.race([createPose(S.model), timeout]);
+  }
   const ms = voice.outputLatencyMs; $('#measured').textContent = ms ? `This device reports ~${ms} ms output latency.` : '';
 }
 function stop() {
   running = false; wakeLock?.release(); wakeLock = null;
   video.srcObject?.getTracks().forEach((t) => t.stop());
   video.srcObject = null;
-  $('#go').textContent = 'Go';
+  if (source === 'file') video.pause();
+  $('#go').textContent = 'Start camera';
 }
 function restartAnalysis() { smoother.prev = null; lastFrameT = 0; newMachine(false); log('— analysis restarted —'); }
+
+// Show any unexpected error instead of failing silently.
+const showErr = (msg) => { status(`Error: ${msg}`); log(`Error: ${msg}`); };
+window.addEventListener('error', (e) => showErr(e.message));
+window.addEventListener('unhandledrejection', (e) => showErr(e.reason?.message ?? String(e.reason)));
+$('#version').textContent = `v${VERSION}`;
 
 $('#go').onclick = async () => {
   if (running && source === 'camera') { stop(); status('Stopped.'); return; }
@@ -204,7 +244,7 @@ $('#go').onclick = async () => {
     source = 'camera'; video.removeAttribute('src'); video.controls = false;
     status('Starting camera…'); await startCamera();
     await keepAwake();
-    running = true; newMachine(); $('#go').textContent = 'Stop';
+    running = true; newMachine(); $('#go').textContent = 'Stop camera';
     schedule();
   } catch (err) {
     status(`Couldn't start: ${err.message}`); console.error(err);
@@ -223,10 +263,14 @@ $('#file').onchange = async (e) => {
     video.controls = true; video.muted = true; video.loop = false;
     video.playbackRate = Number($('#rate').value);
     $('.stage').classList.remove('mirror');
-    await new Promise((r) => (video.onloadedmetadata = r));
+    await new Promise((r, no) => {
+      if (video.readyState >= 1) return r();
+      video.onloadedmetadata = r;
+      video.onerror = () => no(new Error("this phone can't play that file"));
+    });
     running = true; newMachine();
     log(`Loaded ${f.name}`);
-    await video.play();
+    try { await video.play(); } catch { status('Video loaded. Press play on the video to start.'); }
     schedule();
   } catch (err) { status(`Couldn't load video: ${err.message}`); console.error(err); }
   e.target.value = '';

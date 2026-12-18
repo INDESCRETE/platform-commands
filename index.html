@@ -27,24 +27,24 @@
       <canvas id="overlay"></canvas>
       <div id="flash" class="flash"></div>
       <div class="hud">
-        <div id="status">Tap “Go” to start the camera.</div>
+        <div id="status">Tap “Start camera”, or “Test with a video” to try old footage.</div>
         <div id="meta" class="meta"></div>
       </div>
       <div id="tip" class="tip"></div>
     </div>
 
     <div class="row">
-      <button id="go" class="primary">Go</button>
-      <button id="reset">Reset</button>
-      <button id="pickLifter" title="Tap this, then tap the lifter, if it's following a spotter or someone else">Pick lifter</button>
-      <button id="testVoice">Test voice</button>
-    </div>
-
-    <div class="row file">
-      <label class="filebtn">Test with a video<input type="file" id="file" accept="video/*" hidden></label>
+      <button id="go" class="primary">Start camera</button>
+      <label class="filebtn primary">Test with a video<input type="file" id="file" accept="video/*" hidden></label>
       <select id="rate" title="Playback speed">
         <option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option>
       </select>
+    </div>
+
+    <div class="row">
+      <button id="pickLifter" title="Tap this, then tap the lifter, if it's following a spotter or someone else">Pick lifter</button>
+      <button id="reset">Reset</button>
+      <button id="testVoice">Test voice</button>
     </div>
     <p class="hint">Pick old lifting footage. Commands play out loud and the log shows the video time of each call. Seeking restarts the analysis. If the skeleton is on a spotter or someone walking by, tap “Pick lifter” and then tap the lifter. Use 0.5× if the fps above drops below ~15; timing stays correct because it follows the video's own clock.</p>
 
@@ -102,7 +102,7 @@
       <button id="restore">Restore defaults</button>
     </details>
 
-    <p class="disclaimer">Practice tool only, not a referee. Pose estimates can be wrong. Always use safeties or spotters, and never rely on this app to keep you safe under a bar.</p>
+    <p class="disclaimer">Practice tool only, not a referee. Pose estimates can be wrong. Always use safeties or spotters, and never rely on this app to keep you safe under a bar. <span id="version"></span></p>
   </main>
 
   <script type="module" src="js/app.js"></script>

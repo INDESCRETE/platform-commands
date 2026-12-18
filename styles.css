@@ -5,7 +5,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 system
 header { padding: 8px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
 main { padding: 0 8px 24px; max-width: 720px; margin: 0 auto; }
 button, select { font: inherit; color: var(--fg); background: #262626; border: 1px solid #3a3a3a; border-radius: 10px; padding: 10px 14px; }
-button.primary { background: var(--acc); border-color: var(--acc); font-weight: 700; }
+button.primary, .filebtn.primary { background: var(--acc); border-color: var(--acc); font-weight: 700; }
 .seg { display: flex; gap: 4px; max-width: 720px; margin: 0 auto; }
 .seg button { flex: 1; }
 .seg button.on { background: var(--fg); color: var(--bg); font-weight: 700; }
