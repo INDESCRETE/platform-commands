@@ -3,7 +3,7 @@ import { createPose, Smoother } from './pose.js';
 import { Voice } from './audio.js';
 import { Session, listSessions, deleteSession, exportSession } from './session.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const $ = (s) => document.querySelector(s);
 const video = $('#video'), canvas = $('#overlay'), ctx = canvas.getContext('2d');
 
