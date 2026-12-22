@@ -1,8 +1,9 @@
 import { LIFTS, DEFAULTS, pickSide, pickPerson } from './lifts.js';
 import { createPose, Smoother } from './pose.js';
 import { Voice } from './audio.js';
+import { Session, listSessions, deleteSession, exportSession } from './session.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const $ = (s) => document.querySelector(s);
 const video = $('#video'), canvas = $('#overlay'), ctx = canvas.getContext('2d');
 
@@ -29,13 +30,14 @@ function bindSettings() {
     const k = el.dataset.key, out = document.querySelector(`output[data-for=${k}]`);
     el.value = S.tune[k]; out.textContent = fmt(k, S.tune[k]);
     el.oninput = () => { S.tune[k] = Number(el.value); out.textContent = fmt(k, S.tune[k]); save(); newMachine(false); };
+    el.onchange = () => session?.event('setting', { key: k, value: S.tune[k] });
   });
   $('#randomize').checked = !!S.tune.randomize;
-  $('#randomize').onchange = (e) => { S.tune.randomize = e.target.checked; save(); newMachine(false); };
+  $('#randomize').onchange = (e) => { S.tune.randomize = e.target.checked; save(); newMachine(false); session?.event('setting', { key: 'randomize', value: S.tune.randomize }); };
   for (const id of ['model', 'facing', 'voiceMode']) {
     $(`#${id}`).value = S[id];
     $(`#${id}`).onchange = async (e) => {
-      S[id] = e.target.value; save();
+      S[id] = e.target.value; save(); session?.event('setting', { key: id, value: S[id] });
       if (id === 'voiceMode') voice.mode = S.voiceMode;
       if (running && id === 'facing') await startCamera();
       if (running && id === 'model') { pose?.close(); pose = null; status('Loading model…'); pose = await createPose(S.model); }
@@ -47,7 +49,7 @@ function bindSettings() {
 // ---------- state ----------
 const voice = new Voice(); voice.mode = S.voiceMode;
 const smoother = new Smoother(0.5);
-let machine, pose, running = false, wakeLock = null;
+let machine, pose, running = false, wakeLock = null, session = null, fileName = null;
 let lastFrameT = 0, fpsEMA = 0, inferEMA = 0, lostSince = null;
 // Who we're following: torso centre (normalized) of the lifter, and when we last saw them.
 let lock = null, lockSeenT = 0, picking = false, others = [];
@@ -64,6 +66,7 @@ function newMachine(clearLog = true) {
 
 function status(t) { $('#status').textContent = t; }
 function log(text, cls = '') {
+  session?.event('log', { text });
   const li = document.createElement('li');
   li.className = cls;
   li.textContent = `${new Date().toLocaleTimeString([], { hour12: false })}  ${text}`;
@@ -78,7 +81,7 @@ function flash(cmd) {
 document.querySelectorAll('#lift button').forEach((b) => {
   b.classList.toggle('on', b.dataset.lift === S.lift);
   b.onclick = () => {
-    S.lift = b.dataset.lift; save();
+    S.lift = b.dataset.lift; save(); session?.event('lift', { lift: S.lift });
     document.querySelectorAll('#lift button').forEach((x) => x.classList.toggle('on', x === b));
     newMachine();
   };
@@ -186,10 +189,11 @@ function analyse(now, t) {
     draw(lm, side);
 
     const evs = machine.update({ t, pts: side?.pts, ok: !!side?.ok });
+    session?.frame(performance.now(), { frameT: t, ok: !!side?.ok, state: machine.state, pts: side?.pts });
     const at = source === 'file' ? `@ ${clock(t / 1000)}  ` : '';
     for (const e of evs) {
-      if (e.type === 'say') { voice.say(e.cmd); flash(e.cmd); log(`${at}${e.cmd}`, 'cmd'); }
-      if (e.type === 'status') status(e.text);
+      if (e.type === 'say') { voice.say(e.cmd); flash(e.cmd); log(`${at}${e.cmd}`, 'cmd'); session?.event('say', { cmd: e.cmd, ft: Math.round(t) }); }
+      if (e.type === 'status') { status(e.text); session?.event('state', { state: machine.state, ft: Math.round(t) }); }
       if (e.type === 'note') log(`${at}${e.text}`);
     }
     if (side?.ok) { if (lostSince != null) status(machine.label()); lostSince = null; }
@@ -221,6 +225,7 @@ async function prepare() {
   const ms = voice.outputLatencyMs; $('#measured').textContent = ms ? `This device reports ~${ms} ms output latency.` : '';
 }
 function stop() {
+  if (session) stopRecording();
   running = false; wakeLock?.release(); wakeLock = null;
   video.srcObject?.getTracks().forEach((t) => t.stop());
   video.srcObject = null;
@@ -268,7 +273,7 @@ $('#file').onchange = async (e) => {
       video.onloadedmetadata = r;
       video.onerror = () => no(new Error("this phone can't play that file"));
     });
-    running = true; newMachine();
+    running = true; newMachine(); fileName = f.name;
     log(`Loaded ${f.name}`);
     try { await video.play(); } catch { status('Video loaded. Press play on the video to start.'); }
     schedule();
@@ -281,7 +286,59 @@ video.addEventListener('play', () => { if (source === 'file' && running) schedul
 video.addEventListener('loadedmetadata', () => {
   $('.stage').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
 });
-$('#reset').onclick = () => newMachine();
+$('#reset').onclick = () => { session?.event('reset', {}); newMachine(); };
+
+// ---------- test recordings ----------
+function sessionMeta() {
+  return {
+    app: 'platform-commands', version: VERSION, userAgent: navigator.userAgent,
+    source, file: source === 'file' ? fileName : null, lift: S.lift, settings: JSON.parse(JSON.stringify(S)),
+    video: { w: video.videoWidth, h: video.videoHeight }, pose: { delegate: pose?.delegate, people: pose?.numPoses, model: S.model },
+  };
+}
+async function startRecording() {
+  if (!running) { status('Start the camera (or load a video) first, then tap Record test.'); return; }
+  session = new Session({ stream: source === 'camera' ? video.srcObject : null, meta: sessionMeta() });
+  $('#recBtn').textContent = '■ Stop test'; $('#recBtn').classList.add('rec-on');
+  log(source === 'camera' ? 'Recording test (video + data).' : 'Recording test data for this video.');
+}
+async function stopRecording() {
+  const s = session; session = null;
+  $('#recBtn').textContent = '● Record test'; $('#recBtn').classList.remove('rec-on');
+  const rec = await s.stop();
+  log(rec.saveError ? `Test kept for this visit only (storage full?): ${rec.saveError}` : `Test saved: ${rec.id}. Share it from “Saved tests” below.`);
+  if (rec.saveError) memSessions.push(rec);
+  await renderSessions();
+  $('#sessions').open = true;
+}
+$('#recBtn').onclick = () => (session ? stopRecording() : startRecording());
+
+const memSessions = [];
+const mb = (b) => (b ? `${(b.size / 1e6).toFixed(1)} MB` : 'no video');
+async function renderSessions() {
+  let list = [];
+  try { list = await listSessions(); } catch {}
+  list = [...list, ...memSessions].sort((x, y) => y.id.localeCompare(x.id));
+  const ul = $('#sessionList'); ul.innerHTML = '';
+  if (!list.length) ul.innerHTML = '<li class="hint">No saved tests yet.</li>';
+  for (const rec of list) {
+    const li = document.createElement('li');
+    li.innerHTML = `<div><b>${rec.lift}</b> · ${new Date(rec.startedAt).toLocaleString()} · ${Math.round(rec.durationMs / 1000)} s · ${mb(rec.video)}</div>
+      <div class="row"><button data-x="all">Share all</button>${rec.video ? '<button data-x="video">Video</button>' : ''}<button data-x="data">Data</button><button data-x="del">Delete</button></div>`;
+    li.querySelectorAll('button').forEach((b) => (b.onclick = async () => {
+      if (b.dataset.x === 'del') {
+        if (!confirm('Delete this test?')) return;
+        await deleteSession(rec.id).catch(() => {});
+        const i = memSessions.indexOf(rec); if (i >= 0) memSessions.splice(i, 1);
+        return renderSessions();
+      }
+      const r = await exportSession(rec, b.dataset.x);
+      if (r === 'downloaded') log('Downloaded. Check your Downloads / Files app.');
+    }));
+    ul.appendChild(li);
+  }
+}
+renderSessions();
 
 // ---------- pick the lifter by tapping ----------
 // Arms a one-shot tap on the video, so it doesn't fight the video player's own controls.

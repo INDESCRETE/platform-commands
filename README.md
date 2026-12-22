@@ -30,6 +30,21 @@ To use it on your phone, host the folder on any static HTTPS host (GitHub Pages 
 
 Tap **Test with a video** and pick an old lifting clip. The app runs the same detection on it, plays the commands out loud, and logs the video time of each call (for example `@ 0:04.32  Start`) so you can compare against the real calls in the footage. Seeking restarts the analysis. If the fps readout drops below about 15, use 0.5× playback; timing stays right because it follows the video's own clock, not the wall clock. Squat and deadlift clips work best filmed from the side, bench from about 45°.
 
+## Record a test session
+
+Tap **● Record test** while the camera is running (or while a video is playing), then **■ Stop test**. The app saves:
+
+- the camera video (MP4 on iPhone, no microphone audio), and
+- a data file (`.json`) with the app version, every setting, each setting you changed mid-test, every command and state change, and the joint positions for every frame.
+
+Tests are kept on the phone under **Saved tests**. **Share all** opens the share sheet (AirDrop, Files, Messages); **Video** alone offers Save Video to Photos.
+
+The data file alone is enough to replay the detection on a computer with different settings:
+
+```bash
+node tools/replay.mjs plc-squat-2026-12-22T18-30-00.json startDelayMs=900 stillThresh=0.05
+```
+
 ## Setup at the gym
 
 1. Pick the lift at the top.
