@@ -40,3 +40,9 @@ output { float: right; color: var(--mute); font-variant-numeric: tabular-nums; }
 .rec button.has { border-color: var(--ok); }
 .rec button.rec-on { background: var(--acc); }
 .disclaimer { color: var(--mute); font-size: 12px; margin-top: 16px; }
+#recBtn.rec-on { background: var(--acc); border-color: var(--acc); font-weight: 700; }
+#sessions { margin-bottom: 12px; }
+.sessions { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.sessions li { padding: 8px 0; border-top: 1px solid #2c2c2c; }
+.sessions .row { margin: 6px 0 0; }
+.sessions button { padding: 6px 8px; font-size: 14px; }

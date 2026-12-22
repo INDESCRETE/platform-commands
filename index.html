@@ -46,9 +46,18 @@
       <button id="reset">Reset</button>
       <button id="testVoice">Test voice</button>
     </div>
+    <div class="row">
+      <button id="recBtn">● Record test</button>
+    </div>
     <p class="hint">Pick old lifting footage. Commands play out loud and the log shows the video time of each call. Seeking restarts the analysis. If the skeleton is on a spotter or someone walking by, tap “Pick lifter” and then tap the lifter. Use 0.5× if the fps above drops below ~15; timing stays correct because it follows the video's own clock.</p>
 
     <ol id="log" class="log"></ol>
+
+    <details id="sessions">
+      <summary>Saved tests</summary>
+      <p class="hint">Each test saves the camera video and a data file with your settings, every command, and the joint positions for every frame. Send both to Claude to troubleshoot. “Share all” opens the share sheet (AirDrop, Files, Messages). Use “Video” alone if you want “Save Video” to Photos.</p>
+      <ul id="sessionList" class="sessions"></ul>
+    </details>
 
     <details id="settings">
       <summary>Settings</summary>
