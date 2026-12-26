@@ -99,6 +99,13 @@
             <option value="tones">Beeps (low lag)</option>
           </select>
         </label>
+        <label>Your music
+          <select id="music">
+            <option value="mix">Keep playing, commands play over it</option>
+            <option value="pause">Pause it while the app runs</option>
+          </select>
+        </label>
+        <p class="hint">“Keep playing” follows the ring/silent switch on iPhone: flip it to ring or you'll hear music but no commands. Built-in speech briefly lowers your music while it talks; beeps and recorded clips don't.</p>
         <label>Headphone lag compensation <output data-for="audioLatencyMs"></output><input type="range" data-key="audioLatencyMs" min="0" max="400" step="10"></label>
         <p class="hint">Wired ≈ 0–30 ms. Bluetooth/AirPods ≈ 120–250 ms. Commands fire this much early. <span id="measured"></span></p>
         <div class="rec">
