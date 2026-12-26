@@ -3,7 +3,7 @@ import { createPose, Smoother } from './pose.js';
 import { Voice } from './audio.js';
 import { Session, listSessions, deleteSession, exportSession } from './session.js';
 
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 const $ = (s) => document.querySelector(s);
 const video = $('#video'), canvas = $('#overlay'), ctx = canvas.getContext('2d');
 
@@ -20,6 +20,7 @@ const S = {
   model: store.model || 'lite',
   facing: store.facing || 'environment',
   voiceMode: store.voiceMode || 'speech',
+  music: store.music || 'mix',
   tune: { ...DEFAULTS, ...(store.tune || {}) },
 };
 const save = () => localStorage.setItem('plc-settings', JSON.stringify(S));
@@ -34,11 +35,12 @@ function bindSettings() {
   });
   $('#randomize').checked = !!S.tune.randomize;
   $('#randomize').onchange = (e) => { S.tune.randomize = e.target.checked; save(); newMachine(false); session?.event('setting', { key: 'randomize', value: S.tune.randomize }); };
-  for (const id of ['model', 'facing', 'voiceMode']) {
+  for (const id of ['model', 'facing', 'voiceMode', 'music']) {
     $(`#${id}`).value = S[id];
     $(`#${id}`).onchange = async (e) => {
       S[id] = e.target.value; save(); session?.event('setting', { key: id, value: S[id] });
       if (id === 'voiceMode') voice.mode = S.voiceMode;
+      if (id === 'music') voice.setMusic(S.music);
       if (running && id === 'facing') await startCamera();
       if (running && id === 'model') { pose?.close(); pose = null; status('Loading model…'); pose = await createPose(S.model); }
     };
@@ -47,7 +49,7 @@ function bindSettings() {
 }
 
 // ---------- state ----------
-const voice = new Voice(); voice.mode = S.voiceMode;
+const voice = new Voice(); voice.mode = S.voiceMode; voice.music = S.music;
 const smoother = new Smoother(0.5);
 let machine, pose, running = false, wakeLock = null, session = null, fileName = null;
 let lastFrameT = 0, fpsEMA = 0, inferEMA = 0, lostSince = null;

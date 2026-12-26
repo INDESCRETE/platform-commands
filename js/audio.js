@@ -2,8 +2,9 @@
 //  1. "recorded": your own clips, decoded into AudioBuffers (~5–20 ms to start)
 //  2. "tones": synthesized beeps (one short = Start/Down, two = Press, long = Rack)
 //  3. "speech": speechSynthesis (easy, but iOS can lag 100–400 ms and varies)
-// iOS rules handled here: everything is unlocked from a tap, the audio session is set
-// to "playback" so the ring/silent switch doesn't mute it, and a near-silent keep-alive
+// iOS rules handled here: everything is unlocked from a tap, the audio session is
+// "ambient" (plays over your music) or "playback" (pauses your music but ignores the
+// silent switch), and a near-silent keep-alive
 // stops Bluetooth headphones from sleeping and clipping the first word.
 
 const DB = 'plc-audio', STORE = 'clips';
@@ -21,11 +22,18 @@ const idbDo = async (mode, fn) => {
 };
 
 export class Voice {
-  constructor() { this.mode = 'speech'; this.buffers = {}; this.ctx = null; this.keep = null; }
+  constructor() { this.mode = 'speech'; this.music = 'mix'; this.buffers = {}; this.ctx = null; this.keep = null; }
+
+  // 'mix': commands play over other apps' music (iOS "ambient"; the silent switch mutes it).
+  // 'pause': this app takes over audio and other music stops (iOS "playback").
+  setMusic(music) {
+    this.music = music;
+    if (navigator.audioSession) { try { navigator.audioSession.type = music === 'mix' ? 'ambient' : 'playback'; } catch {} }
+  }
 
   // Must be called from a user gesture (tap).
   async unlock() {
-    if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch {} }
+    this.setMusic(this.music);
     this.ctx ??= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     await this.ctx.resume();
     if (!this.keep) {
