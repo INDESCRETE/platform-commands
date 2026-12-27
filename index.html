@@ -22,7 +22,7 @@
   </header>
 
   <main>
-    <div class="stage">
+    <div class="stage"><div class="recdot">● REC</div>
       <video id="video" playsinline muted autoplay></video>
       <canvas id="overlay"></canvas>
       <div id="flash" class="flash"></div>
@@ -46,16 +46,13 @@
       <button id="reset">Reset</button>
       <button id="testVoice">Test voice</button>
     </div>
-    <div class="row">
-      <button id="recBtn">● Record test</button>
-    </div>
     <p class="hint">Pick old lifting footage. Commands play out loud and the log shows the video time of each call. Seeking restarts the analysis. If the skeleton is on a spotter or someone walking by, tap “Pick lifter” and then tap the lifter. Use 0.5× if the fps above drops below ~15; timing stays correct because it follows the video's own clock.</p>
 
     <ol id="log" class="log"></ol>
 
     <details id="sessions">
-      <summary>Saved tests</summary>
-      <p class="hint">Each test saves the camera video and a data file with your settings, every command, and the joint positions for every frame. Send both to Claude to troubleshoot. “Share all” opens the share sheet (AirDrop, Files, Messages). Use “Video” alone if you want “Save Video” to Photos.</p>
+      <summary>Saved sessions</summary>
+      <p class="hint">Every time the camera runs, the video and a data file (settings, commands, joint positions) are saved here automatically. The newest 15 are kept; older ones are deleted to save space. To keep one, or send it to Claude, tap “Share all” (AirDrop, Files, Messages) or “Video” to save it to Photos.</p>
       <ul id="sessionList" class="sessions"></ul>
     </details>
 

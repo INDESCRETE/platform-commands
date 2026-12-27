@@ -30,14 +30,14 @@ To use it on your phone, host the folder on any static HTTPS host (GitHub Pages 
 
 Tap **Test with a video** and pick an old lifting clip. The app runs the same detection on it, plays the commands out loud, and logs the video time of each call (for example `@ 0:04.32  Start`) so you can compare against the real calls in the footage. Seeking restarts the analysis. If the fps readout drops below about 15, use 0.5× playback; timing stays right because it follows the video's own clock, not the wall clock. Squat and deadlift clips work best filmed from the side, bench from about 45°.
 
-## Record a test session
+## Saved sessions (automatic)
 
-Tap **● Record test** while the camera is running (or while a video is playing), then **■ Stop test**. The app saves:
+Every time the camera runs, the app saves the session on the phone automatically; there's nothing to press. A red **● REC** badge shows while it's recording. Each session has:
 
-- the camera video (MP4 on iPhone, no microphone audio), and
-- a data file (`.json`) with the app version, every setting, each setting you changed mid-test, every command and state change, and the joint positions for every frame.
+- the camera video (MP4 on iPhone, no microphone audio, about 11 MB per minute), and
+- a data file (`.json`) with the app version, every setting, each setting you changed mid-session, every command and state change, and the joint positions for every frame.
 
-Tests are kept on the phone under **Saved tests**. **Share all** opens the share sheet (AirDrop, Files, Messages); **Video** alone offers Save Video to Photos.
+Find them under **Saved sessions**. The newest 15 are kept and older ones are deleted automatically to save space. **Share all** opens the share sheet (AirDrop, Files, Messages); **Video** alone offers Save Video to Photos. A loaded test video saves the data file only.
 
 The data file alone is enough to replay the detection on a computer with different settings:
 

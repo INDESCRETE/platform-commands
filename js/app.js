@@ -1,9 +1,9 @@
 import { LIFTS, DEFAULTS, pickSide, pickPerson } from './lifts.js';
 import { createPose, Smoother } from './pose.js';
 import { Voice } from './audio.js';
-import { Session, listSessions, deleteSession, exportSession } from './session.js';
+import { Session, listSessions, deleteSession, sessionFiles, shareFiles, KEEP_SESSIONS } from './session.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const $ = (s) => document.querySelector(s);
 const video = $('#video'), canvas = $('#overlay'), ctx = canvas.getContext('2d');
 
@@ -41,7 +41,7 @@ function bindSettings() {
       S[id] = e.target.value; save(); session?.event('setting', { key: id, value: S[id] });
       if (id === 'voiceMode') voice.mode = S.voiceMode;
       if (id === 'music') voice.setMusic(S.music);
-      if (running && id === 'facing') await startCamera();
+      if (running && id === 'facing') { if (session) await stopRecording(); await startCamera(); startRecording(); }
       if (running && id === 'model') { pose?.close(); pose = null; status('Loading model…'); pose = await createPose(S.model); }
     };
   }
@@ -252,6 +252,7 @@ $('#go').onclick = async () => {
     status('Starting camera…'); await startCamera();
     await keepAwake();
     running = true; newMachine(); $('#go').textContent = 'Stop camera';
+    startRecording();
     schedule();
   } catch (err) {
     status(`Couldn't start: ${err.message}`); console.error(err);
@@ -277,6 +278,7 @@ $('#file').onchange = async (e) => {
     });
     running = true; newMachine(); fileName = f.name;
     log(`Loaded ${f.name}`);
+    startRecording();
     try { await video.play(); } catch { status('Video loaded. Press play on the video to start.'); }
     schedule();
   } catch (err) { status(`Couldn't load video: ${err.message}`); console.error(err); }
@@ -298,44 +300,57 @@ function sessionMeta() {
     video: { w: video.videoWidth, h: video.videoHeight }, pose: { delegate: pose?.delegate, people: pose?.numPoses, model: S.model },
   };
 }
-async function startRecording() {
-  if (!running) { status('Start the camera (or load a video) first, then tap Record test.'); return; }
-  session = new Session({ stream: source === 'camera' ? video.srcObject : null, meta: sessionMeta() });
-  $('#recBtn').textContent = '■ Stop test'; $('#recBtn').classList.add('rec-on');
-  log(source === 'camera' ? 'Recording test (video + data).' : 'Recording test data for this video.');
+// Recording is automatic: it starts with the camera (or a loaded video) and saves when it stops.
+function startRecording() {
+  if (session || !running) return;
+  try {
+    session = new Session({ stream: source === 'camera' ? video.srcObject : null, meta: sessionMeta() });
+    $('.stage').classList.toggle('recording', source === 'camera');
+  } catch (e) { log(`Recording unavailable: ${e.message}`); session = null; }
 }
 async function stopRecording() {
   const s = session; session = null;
-  $('#recBtn').textContent = '● Record test'; $('#recBtn').classList.remove('rec-on');
+  $('.stage').classList.remove('recording');
   const rec = await s.stop();
-  log(rec.saveError ? `Test kept for this visit only (storage full?): ${rec.saveError}` : `Test saved: ${rec.id}. Share it from “Saved tests” below.`);
-  if (rec.saveError) memSessions.push(rec);
+  if (rec.saveError) { log(`Couldn't save this session (storage full?): ${rec.saveError}`); memSessions.push(rec); }
+  else log(`Session saved (${Math.round(rec.durationMs / 1000)} s). Find it under “Saved sessions”.`);
   await renderSessions();
-  $('#sessions').open = true;
 }
-$('#recBtn').onclick = () => (session ? stopRecording() : startRecording());
+// Backgrounding the app stops the camera on iOS, so save what we have and start fresh on return.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && session) stopRecording();
+  if (document.visibilityState === 'visible' && running && source === 'camera') setTimeout(startRecording, 500);
+});
 
 const memSessions = [];
-const mb = (b) => (b ? `${(b.size / 1e6).toFixed(1)} MB` : 'no video');
+const mb = (rec) => { const b = rec.videoBytes ?? rec.video?.size; return b ? `${(b / 1e6).toFixed(1)} MB` : 'data only'; };
 async function renderSessions() {
   let list = [];
   try { list = await listSessions(); } catch {}
   list = [...list, ...memSessions].sort((x, y) => y.id.localeCompare(x.id));
   const ul = $('#sessionList'); ul.innerHTML = '';
-  if (!list.length) ul.innerHTML = '<li class="hint">No saved tests yet.</li>';
+  if (!list.length) ul.innerHTML = '<li class="hint">Nothing yet. Every time you start the camera, the session is saved here.</li>';
   for (const rec of list) {
+    const hasVideo = !!(rec.videoBytes || rec.video);
     const li = document.createElement('li');
-    li.innerHTML = `<div><b>${rec.lift}</b> · ${new Date(rec.startedAt).toLocaleString()} · ${Math.round(rec.durationMs / 1000)} s · ${mb(rec.video)}</div>
-      <div class="row"><button data-x="all">Share all</button>${rec.video ? '<button data-x="video">Video</button>' : ''}<button data-x="data">Data</button><button data-x="del">Delete</button></div>`;
+    li.innerHTML = `<div><b>${rec.lift}</b> · ${new Date(rec.startedAt).toLocaleString()} · ${Math.round(rec.durationMs / 1000)} s · ${mb(rec)}</div>
+      <div class="row"><button data-x="all">Share all</button>${hasVideo ? '<button data-x="video">Video</button>' : ''}<button data-x="data">Data</button><button data-x="del">Delete</button></div>`;
+    const ready = {}; // iOS only opens the share sheet right after a tap; if building files took too long, the next tap shares instantly
     li.querySelectorAll('button').forEach((b) => (b.onclick = async () => {
-      if (b.dataset.x === 'del') {
-        if (!confirm('Delete this test?')) return;
+      const x = b.dataset.x;
+      if (x === 'del') {
+        if (!confirm('Delete this session?')) return;
         await deleteSession(rec.id).catch(() => {});
         const i = memSessions.indexOf(rec); if (i >= 0) memSessions.splice(i, 1);
         return renderSessions();
       }
-      const r = await exportSession(rec, b.dataset.x);
-      if (r === 'downloaded') log('Downloaded. Check your Downloads / Files app.');
+      const label = b.textContent;
+      b.textContent = '…';
+      const files = ready[x] ?? await sessionFiles(rec, x);
+      const r = await shareFiles(files, `Platform Commands ${rec.id}`);
+      if (r === 'retry') { ready[x] = files; b.textContent = 'Tap again'; return; }
+      delete ready[x]; b.textContent = label;
+      if (r === 'downloaded') log('Downloaded. Check your Downloads or Files app.');
     }));
     ul.appendChild(li);
   }
